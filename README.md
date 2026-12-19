@@ -4,7 +4,7 @@
 
 Versão experimental para Windows x64. O painel usa HTML, CSS e JavaScript dentro da própria janela do app, via [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) e Wry. Os arquivos visuais estão incorporados no executável. Não sobe servidor local, não publica site e não abre o navegador para mostrar o painel. As ligações de estado da versão anterior continuam usando [Slint 1.12.1](https://github.com/slint-ui/slint/releases/tag/v1.12.1) internamente, sem mostrar a janela Slint no Windows.
 
-Painel independente de moderação para Twitch, anteriormente chamado Dot Mod. Não é um produto oficial da Twitch. Use uma única conta Twitch para moderar seu próprio canal ou um canal que você já modera. Não usa conta de bot, IA, modelos, servidor local, LM Studio ou GPU. Só publica mensagens por ação manual confirmada, quando essa permissão foi autorizada. Não aplica punições automaticamente. O Dot Live AI é outro app e não foi alterado.
+Painel independente de moderação para Twitch. Não é um produto oficial da Twitch. Use uma única conta Twitch para moderar seu próprio canal ou um canal que você já modera. Não usa conta de bot, IA, modelos, servidor local, LM Studio ou GPU. Só publica mensagens por ação manual confirmada, quando essa permissão foi autorizada. Não aplica punições automaticamente. O Dot Live AI é outro app e não foi alterado.
 
 ## Primeira execução
 
