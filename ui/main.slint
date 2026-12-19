@@ -1,0 +1,487 @@
+import { Button, LineEdit, CheckBox, TextEdit, ScrollView } from "std-widgets.slint";
+component Heading inherits Text { color: #f4f7ff; font-size: 20px; font-weight: 700; vertical-alignment: center; }
+component Label inherits Text { color: #96dccc; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+component Note inherits Text { color: #acbbd1; font-size: 13px; wrap: word-wrap; vertical-alignment: center; }
+component Rule inherits Rectangle { height: 1px; background: #2c3950; }
+component Card inherits Rectangle { background: #141c27; border-radius: 14px; border-width: 1px; border-color: #2a364b; horizontal-stretch: 1; }
+component Tab inherits Rectangle {
+    in property <string> title;
+    in property <bool> active;
+    callback clicked();
+    height: 36px; width: 110px; border-radius: 9px;
+    background: active ? #244740 : area.has-hover ? #263248 : #171f2d;
+    Text { text: root.title; color: root.active ? #8bf0cd : #c4d0e2; font-size: 14px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+    area := TouchArea { mouse-cursor: pointer; clicked => {root.clicked();} }
+}
+component NavItem inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    in property <bool> active;
+    callback clicked();
+    height: 44px; border-radius: 9px;
+    background: active ? #123c30 : area.has-hover ? #1d2836 : transparent;
+    HorizontalLayout {padding-left: 14px; padding-right: 10px; spacing: 11px;
+        Image { source: root.icon; width: 19px; image-fit: contain; colorize: root.active ? #74edb0 : #cbd5e1; }
+        Text { text: root.title; color: root.active ? #eefff7 : #ccd6e2; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+    }
+    area := TouchArea { mouse-cursor: pointer; clicked => {root.clicked();} }
+}
+component Badge inherits Rectangle {
+    in property <string> title;
+    in property <bool> active;
+    height: 26px; border-radius: 8px; horizontal-stretch: 0;
+    background: active ? #113629 : #222d3b;
+    HorizontalLayout { padding-left: 10px; padding-right: 10px;
+        Text {text: root.title; font-size: 12px; color: root.active ? #79edab : #b0c0d4; vertical-alignment: center;}
+    }
+}
+export struct ChatEntry { name: string, body: string, user-id: string, message-id: string, protected: bool }
+export struct PersonRow { user-id: string, name: string }
+export struct BanRow { user-id: string, name: string, reason: string, kind: string, expiry: string, moderator: string }
+export component MainWindow inherits Window {
+    title: "Guardian Mod 0.5.3";
+    preferred-width: 1240px; preferred-height: 790px; min-width: 900px; min-height: 580px;
+    background: #0d121b;
+    in-out property <int> page: 0;
+    in-out property <int> command-packs: 0;
+    in-out property <string> command-result: "";
+    in-out property <string> held-items: "[]";
+    in-out property <string> command-items: "";
+    in-out property <int> entry-role: 0;
+    callback choose-entry(int);
+    in-out property <string> target-login: "";
+    in-out property <bool> target-own: false;
+    in-out property <[PersonRow]> channel-rows;
+    in-out property <string> channel-status: "Conecte sua conta Twitch.";
+    in-out property <string> unban-login: "";
+    in-out property <string> unban-resolved: "";
+    callback list-channels(); callback choose-session(string);
+    callback lookup-unban(); callback confirm-unban();
+
+    callback save-settings();
+    in-out property <string> client-id: "";
+    in-out property <string> streamer-account: "Desconectado";
+    in-out property <bool> streamer-ready: false;
+    in-out property <bool> busy: false;
+    in-out property <bool> action-pending: false;
+    callback invalidate-session();
+    in-out property <bool> chat-active: false;
+    in-out property <string> chat-state: "Offline";
+    in-out property <string> status: "Conecte sua conta Twitch para começar.";
+    in-out property <string> auth-code: "—";
+    in-out property <string> activity: "[GUARDIAN] Aplicativo iniciado em modo observação.";
+    in-out property <bool> manual-actions: false;
+    in-out property <bool> repeat-rule: true;
+    in-out property <string> blocked-domains: "";
+    in-out property <string> review-id: "";
+    private property <int> confirm-action: 0;
+    changed review-id => { root.confirm-action = 0; }
+    in-out property <int> review-count: 0;
+    in-out property <bool> review-ready: false;
+    in-out property <string> review-text: "Nenhuma revisão pendente";
+    callback dismiss-review(); callback apply-review(bool);
+    callback login-twitch(); callback logout-twitch(); callback open-activation();
+    callback start-chat(); callback stop-chat(); callback cancel(); callback clear-log();
+    in-out property <[ChatEntry]> chat-lines;
+    in-out property <[PersonRow]> chatters;
+    in-out property <[BanRow]> banned;
+    in-out property <BanRow> ban-pick;
+    in-out property <string> bans-status: "Conecte sua conta Twitch para ver as punições.";
+    private property <bool> ban-confirm: false;
+    callback refresh-bans(); callback remove-ban(string);
+    changed page => { root.ban-confirm = false; root.staged = 0; root.confirm-action = 0; root.unban-resolved = ""; }
+
+    in-out property <bool> roster-mode: false;
+    in-out property <bool> roster-loading: false;
+    in-out property <string> roster-status: "Conecte para ver os participantes.";
+    in-out property <string> selected-user: "";
+    in-out property <string> selected-name: "";
+    in-out property <string> selected-message: "";
+    in-out property <string> selected-text: "";
+    in-out property <bool> selected-punished: false;
+    private property <bool> selected-protected: false;
+    private property <int> staged: 0;
+    private property <bool> can-act: root.manual-actions && root.streamer-ready && root.chat-state == "Online" && !root.busy && !root.selected-protected;
+    callback refresh-roster(bool); callback demo-panel(); callback panel-action(int);
+    changed selected-user => { root.staged = 0; }
+    changed selected-message => { root.staged = 0; }
+    function pick(user: string, label: string, message: string, body: string, punished: bool, protected: bool) {
+        root.staged = 0;
+        root.selected-user = user; root.selected-name = label;
+        root.selected-message = message; root.selected-text = body;
+        root.selected-punished = punished; root.selected-protected = protected;
+    }
+    in-out property <string> events: "Guardian Mod iniciado";
+    private property <bool> wide: true;
+    init => { root.wide = root.width >= 1130px; }
+    changed width => { root.wide = root.width >= 1130px; }
+    if root.page == 0 : VerticalLayout {
+        padding: 24px;
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout { spacing: 16px; width: 348px; horizontal-stretch: 0;
+                Button { text: "Meu canal (Streamer)"; height: 58px; primary: true; enabled: !root.busy;
+                    clicked => { root.choose-entry(1); } }
+                Button { text: "Moderação"; height: 58px; enabled: !root.busy;
+                    clicked => { root.choose-entry(2); } }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+    if root.page != 0 : HorizontalLayout {
+        if root.wide : Rectangle { width: 192px; background: @linear-gradient(155deg, #0a101a 65%, #0e2d29 100%);
+            VerticalLayout {padding: 14px; spacing: 8px;
+                HorizontalLayout {height: 64px; padding-top: 8px; padding-left: 10px;
+                    Rectangle {width: 46px; height: 46px; background: #60e9a1; border-radius: 12px;
+                        Text {text: "G."; color: #0c1c16; font-size: 24px; font-weight: 900; horizontal-alignment: center; vertical-alignment: center;}
+                    }
+                    Rectangle {horizontal-stretch: 1;}
+                }
+                Rectangle {height: 12px;}
+                NavItem {title: "Sessão"; icon: @image-url("icons/home.svg"); active: root.page == 5; clicked => {if !root.busy && !root.chat-active {root.page = 0;}}}
+                NavItem {title: "Painel"; icon: @image-url("icons/home.svg"); active: root.page == 2; clicked => { root.page = 2; }}
+                NavItem {title: root.target-login == "" || root.target-own ? "Banidos" : "Desbanir"; icon: @image-url("icons/shield.svg"); active: root.page == 4 || root.page == 6; clicked => { root.page = root.target-login == "" || root.target-own ? 4 : 6; }}
+                NavItem {title: "Revisões"; icon: @image-url("icons/shield.svg"); active: root.page == 3; clicked => { root.page = 3; }}
+                NavItem {title: "Conexão Twitch"; icon: @image-url("icons/chat.svg"); active: root.page == 1; clicked => { root.page = 1; }}
+                Rectangle {vertical-stretch: 1;}
+                Rule {}
+                Label {text: "  Moderação manual"; color: #73e6ad;}
+                Note {text: "  Guardian Mod  •  0.5.3";}
+                Note {text: "  F5  ·  Redesenhar janela";}
+                Rectangle {height: 6px;}
+            }
+        }
+        VerticalLayout {padding: root.wide ? 22px : 14px; spacing: 14px;
+            HorizontalLayout {height: root.wide ? 56px : 38px; spacing: 10px;
+                VerticalLayout {
+                    Heading {text: "Guardian Mod"; font-size: root.wide ? 28px : 20px;}
+                    if root.wide : Note {text: "Moderação de chat para Twitch";}
+                }
+                if !root.wide : Tab {title:"Sessão"; active:root.page == 5; clicked => {if !root.busy && !root.chat-active {root.page = 0;}}}
+                if !root.wide : Tab {title:"Painel"; active:root.page == 2; clicked => {root.page = 2;}}
+                if !root.wide : Tab {title:root.target-own || root.target-login == "" ? "Banidos" : "Desbanir"; active:root.page == 4 || root.page == 6; clicked => {root.page = root.target-own || root.target-login == "" ? 4 : 6;}}
+                if !root.wide : Tab {title:"Revisões"; active:root.page == 3; clicked => {root.page = 3;}}
+                if !root.wide : Tab {title:"Conexão Twitch"; active:root.page == 1; clicked => {root.page = 1;}}
+                Rectangle {horizontal-stretch:1;}
+                if root.review-ready && root.page != 3 : Button {text:"Revisar"; clicked => {root.page = 3;}}
+                VerticalLayout {
+                    Label {text: root.streamer-ready ? "●  Conta conectada" : "○  Conta desconectada"; color: root.streamer-ready ? #70e6a4 : #a5b6d1;}
+                    Note {text:root.target-login == "" ? "Nenhum canal selecionado" : "Moderando: @" + root.target-login; overflow:elide;}
+                }
+            }
+        if root.page == 1 : HorizontalLayout { spacing: 14px; vertical-stretch: 1;
+            Card { min-width: 365px; preferred-width: 420px; horizontal-stretch: 0.82;
+                VerticalLayout { padding: 18px; spacing: 10px;
+                    Heading { text: "Conta Twitch"; }
+                    if !root.streamer-ready && !root.busy : Button { text:"Voltar para o início"; clicked => {root.page = 0;} }
+                    if root.busy && root.auth-code != "—" : Rectangle {
+                        height: 146px; background: #152c36; border-radius: 8px;
+                        border-width: 1px; border-color: #4f9d89;
+                        VerticalLayout { padding: 10px; spacing: 6px;
+                            Label { text: "CÓDIGO DE ATIVAÇÃO"; color: #a4ebd4; }
+                            LineEdit { text: root.auth-code; read-only: true; }
+                            Button { text: "Abrir Twitch"; primary: true; clicked => { root.open-activation(); } }
+                            Note { text: "Selecione o código e use Ctrl+C. Cole em twitch.tv/activate."; }
+                        }
+                    }
+                    ScrollView {
+                        VerticalLayout { spacing: 9px; padding-right: 10px;
+                            LineEdit { text <=> root.client-id; placeholder-text: "Client ID público da Twitch"; enabled: !root.busy && !root.chat-active && !root.streamer-ready; }
+                            Label { text: "TWITCH  /  " + root.streamer-account; overflow: elide; }
+                            Button { text: root.streamer-ready ? "Desconectar" : "Conectar Twitch"; enabled: !root.busy && !root.chat-active; clicked => { if root.streamer-ready {root.logout-twitch();} else {root.login-twitch();} } }
+                            Rule {}
+                            Label { text: "PERMISSÕES DA SESSÃO"; }
+                            CheckBox { text: "Sinalizar mensagens repetidas"; checked <=> root.repeat-rule; enabled: !root.chat-active; }
+                            LineEdit { text <=> root.blocked-domains; enabled: !root.chat-active; placeholder-text: "Domínios separados por vírgula"; }
+                            Button { text:"Salvar preferências"; enabled: !root.busy && !root.chat-active; clicked => {root.save-settings();} }
+                            CheckBox { text: "Permitir ações manuais"; checked <=> root.manual-actions; enabled: !root.chat-active && root.streamer-ready; }
+                            Note { text: root.manual-actions ? "Cada exclusão ou timeout depende de um clique seu." : "Modo observação: o app sinaliza, mas não aplica ações."; }
+                            Note { text: "Conecte sua própria conta. Escolha o canal na aba Sessão."; }
+                        }
+                    }
+                    Button { text: root.chat-active ? "Parar chat" : root.target-login == "" ? "Escolher sessão" : "Abrir chat"; primary: !root.chat-active; enabled: !root.action-pending && (root.chat-active || (root.streamer-ready && !root.busy)); clicked => { if root.chat-active {root.stop-chat();} else {root.start-chat();} } }
+                }
+            }
+            Card { VerticalLayout { padding: 18px; spacing: 9px;
+                HorizontalLayout { spacing: 10px; Heading {text: "Chat da live";} Rectangle { horizontal-stretch: 1;} Button {text: "Limpar";clicked => {root.clear-log();}} }
+                TextEdit {text: root.activity; read-only: true; wrap: word-wrap; vertical-stretch: 1;}
+                Rule {}
+                Label {text: "REVISÃO HUMANA";color: root.review-ready ? #ffc581 : #96dccc;}
+                TextEdit {text: root.review-text;read-only:true;wrap:word-wrap;height:72px;}
+                HorizontalLayout {spacing:6px;
+                    Button {text:"Ignorar";enabled: root.review-ready;clicked => {root.dismiss-review();}}
+                    Button {text:"Excluir";enabled:root.review-ready && root.manual-actions && root.streamer-ready && root.chat-active && !root.busy;clicked => {root.confirm-action = 1;}}
+                    Button {text:"Timeout 60 s";enabled:root.review-ready && root.manual-actions && root.streamer-ready && root.chat-active && !root.busy;clicked => {root.confirm-action = 2;}}
+                }
+                if root.confirm-action != 0 && root.manual-actions && root.review-ready : HorizontalLayout {spacing: 6px;
+                    Button {text: (root.confirm-action == 1 ? "Excluir em @" : "Timeout em @") + root.target-login;
+                        enabled: root.chat-active && !root.busy;
+                        clicked => {root.apply-review(root.confirm-action == 2); root.confirm-action = 0;} }
+                    Button {text:"Voltar"; clicked => {root.confirm-action = 0;} }
+                }
+
+            } }
+        }
+        if root.page == 2 : VerticalLayout {spacing: 10px; vertical-stretch: 1;
+            HorizontalLayout {spacing: 8px;
+                Badge {title: root.manual-actions ? "Ações manuais" : "Só observação"; active:root.manual-actions;}
+                Note {text: "Selecione uma pessoa ou clique em uma mensagem."; }
+                Rectangle {horizontal-stretch: 1;}
+                if !root.chat-active : Button {text:"Experimentar painel"; enabled:!root.busy; clicked => {root.demo-panel();}}
+                Button {text: root.chat-active ? "Parar chat" : root.streamer-ready ? (root.target-login == "" ? "Escolher sessão" : "Abrir chat") : "Conectar Twitch";
+                    enabled:!root.action-pending && (root.chat-active || !root.busy);
+                    clicked => {if root.chat-active {root.stop-chat();} else if root.streamer-ready {root.start-chat();} else {root.page = 1;}}}
+            }
+            HorizontalLayout {spacing: 10px; vertical-stretch: 1;
+                Card { min-width: 205px; preferred-width: 225px; horizontal-stretch: 0.7;
+                    VerticalLayout {padding: 13px; spacing: 9px;
+                        Heading {text: root.roster-mode ? "Contas punidas" : "No chat"; font-size: 18px;}
+                        HorizontalLayout {spacing: 5px;
+                            Button {text: root.roster-mode ? "No chat" : "Atualizar"; enabled:root.chat-state == "Online" && !root.busy; clicked => {root.refresh-roster(false);} }
+                            Button {text:"Banidos"; enabled:!root.busy; clicked => {root.page = root.target-own || root.target-login == "" ? 4 : 6;} }
+                        }
+                        Note {text:root.roster-status;}
+                        ScrollView {vertical-stretch: 1;
+                            VerticalLayout {spacing: 4px; padding-right: 8px;
+                                for p in root.chatters : Button {
+                                    height:34px;
+                                    text: (root.selected-user == p.user-id ? "✓  @" : "@") + p.name;
+                                    enabled: !root.busy;
+                                    clicked => {root.pick(p.user-id, p.name, "", "", root.roster-mode, false);}
+                                }
+                                Rectangle {vertical-stretch:1;}
+                            }
+                        }
+                        Note {text:"Lista da Twitch, com atraso. Não inclui quem só assiste."; }
+                    }
+                }
+                Card { min-width: 310px; horizontal-stretch: 1.6;
+                    VerticalLayout {padding: 13px; spacing: 9px;
+                        Heading {text:"Chat ao vivo"; font-size:18px;}
+                        if root.chat-lines.length == 0 : Note {text:"As mensagens vão aparecer aqui."; vertical-stretch: 1;}
+                        if root.chat-lines.length > 0 : ScrollView {vertical-stretch: 1;
+                            VerticalLayout {spacing: 6px; padding-right:8px;
+                                for entry in root.chat-lines : Rectangle {
+                                    vertical-stretch: 0; min-height: 55px;
+                                    border-radius: 8px; background: root.selected-message != "" && root.selected-message == entry.message-id ? #184238 : #1d2838;
+                                    VerticalLayout {padding:9px; spacing: 3px;
+                                        Label {text:"@" + entry.name; overflow:elide;}
+                                        Note {text:entry.body; color:#f4f7ff;}
+                                    }
+                                    TouchArea {enabled:!root.busy && entry.user-id != ""; mouse-cursor:pointer;
+                                        clicked => {root.pick(entry.user-id, entry.name, entry.message-id, entry.body, false, entry.protected);}}
+                                }
+                                Rectangle {vertical-stretch:1;}
+                            }
+                        }
+                        Note {text:"Clique no texto para selecionar uma mensagem específica."; }
+                    }
+                }
+                Card {min-width: 235px; preferred-width: 260px; horizontal-stretch: 0.8;
+                    VerticalLayout {padding: 13px; spacing: 8px;
+                        Heading {text:"Ações"; font-size:18px;}
+                        if root.selected-user == "" : Note {text:"Nenhuma pessoa selecionada."; vertical-stretch:1;}
+                        if root.selected-user != "" : VerticalLayout {spacing:7px; vertical-stretch:1;
+                            Label {text:"@" + root.selected-name; overflow:elide;}
+                            Button {text:"Limpar seleção"; enabled:!root.busy; clicked => {root.pick("", "", "", "", false, false);} }
+                            if root.selected-message != "" : Note {text:root.selected-text; overflow:elide; height:35px;}
+                            if !root.can-act : Note {text:root.selected-protected ? "Conta protegida ou mensagem de outro canal." : "Para agir, habilite ações manuais na Conexão Twitch."; }
+                            if !root.selected-punished : Button {text:"Timeout 1 min"; enabled:root.can-act; clicked => {root.staged = 1;}}
+                            if !root.selected-punished : Button {text:"Timeout 10 min"; enabled:root.can-act; clicked => {root.staged = 2;}}
+                            if !root.selected-punished : Button {text:"Banir"; enabled:root.can-act; clicked => {root.staged = 3;}}
+                            if root.selected-punished : Button {text:"Remover punição"; enabled:root.can-act; clicked => {root.staged = 4;}}
+                            if !root.selected-punished : Button {text:"Excluir mensagem"; enabled:root.can-act && root.selected-message != ""; clicked => {root.staged = 5;}}
+                            if root.staged != 0 : VerticalLayout {spacing:5px;
+                                Rule {}
+                                Note {text: "Canal: @" + root.target-login;}
+                                Note {text: root.staged == 1 ? "Timeout de 1 minuto" : root.staged == 2 ? "Timeout de 10 minutos" : root.staged == 3 ? "Banimento permanente" : root.staged == 4 ? "Remover punição" : "Excluir só esta mensagem";}
+                                Button {text:"Confirmar para @" + root.selected-name; primary:true; enabled:root.can-act;
+                                    clicked => {root.panel-action(root.staged); root.staged = 0;}}
+                                Button {text:"Cancelar"; clicked => {root.staged = 0;}}
+                            }
+                            Rectangle {vertical-stretch:1;}
+                        }
+                    }
+                }
+            }
+        }
+        if root.page == 5 : VerticalLayout {
+            spacing: 12px; vertical-stretch: 1;
+            HorizontalLayout { spacing: 10px;
+                Heading { text: root.entry-role == 2 ? "Moderação" : "Escolher sessão"; font-size: 22px; }
+                Rectangle { horizontal-stretch: 1; }
+                Button { text:"Voltar para o início"; enabled:!root.busy && !root.chat-active; clicked => {root.page = 0;} }
+            }
+            Note { text: root.chat-active ? "Pare o chat antes de trocar de canal." : "Use a mesma conta Twitch nas duas sessões. Você pode selecionar um canal por vez."; }
+            if !root.streamer-ready : Button { text: "Conectar minha conta Twitch"; primary:true; enabled:!root.busy; clicked => {root.page = 1;} }
+            HorizontalLayout { spacing: 12px; vertical-stretch: 1;
+                if root.entry-role != 2 : Card { min-width: 280px; VerticalLayout { padding: 16px; spacing: 10px;
+                    Heading { text: "Meu canal"; }
+                    Note { text:"Abra seu canal e consulte a lista completa de punições, quando a Twitch fornecer."; }
+                    Button { text: root.streamer-ready ? "Abrir meu canal" : "Conecte sua conta primeiro";
+                        enabled:root.streamer-ready && !root.chat-active && !root.busy;
+                        clicked => {root.choose-session("");} }
+                    Rectangle { vertical-stretch: 1; }
+                } }
+                Card { min-width: 310px; VerticalLayout { padding: 16px; spacing: 10px;
+                    Heading { text: "Moderador de chat"; }
+                    Note { text:"A Twitch lista os canais que sua conta já modera."; }
+                    Button { text:"Listar meus canais moderados"; enabled:root.streamer-ready && !root.chat-active && !root.busy; clicked => {root.list-channels();} }
+                    Note { text:root.channel-status; }
+                    ScrollView { vertical-stretch: 1; VerticalLayout { spacing: 5px;
+                        for c in root.channel-rows : Button {text:"@" + c.name; height:36px;
+                            enabled:root.streamer-ready && !root.chat-active && !root.busy; clicked => {root.choose-session(c.user-id);} }
+                        Rectangle { vertical-stretch: 1; }
+                    } }
+                } }
+            }
+        }
+        if root.page == 6 : VerticalLayout {
+            spacing: 12px; vertical-stretch: 1;
+            Heading { text: "Desbanir por nome"; font-size: 22px; }
+            Card { VerticalLayout { padding: 16px; spacing: 10px;
+                Label { text:"Canal: @" + root.target-login; }
+                Note { text:"No modo Moderador, a Twitch não fornece a lista completa de banidos. Busque a conta exata para remover um banimento ou timeout."; }
+                if !root.manual-actions : Note { text:"Para agir, habilite ações manuais na aba Conexão Twitch."; }
+                LineEdit { text <=> root.unban-login; placeholder-text:"@usuário"; enabled:!root.busy; edited => {root.unban-resolved = "";} }
+                Button { text:"Buscar conta exata"; enabled:root.manual-actions && root.streamer-ready && root.target-login != "" && !root.target-own && !root.busy && root.unban-login != ""; clicked => {root.lookup-unban();} }
+                if root.unban-resolved != "" : VerticalLayout { spacing: 7px;
+                    Rule {}
+                    Note { text:"Conta encontrada: @" + root.unban-resolved + ". Confirme que é a pessoa certa."; }
+                    Button { text:"Remover punição de @" + root.unban-resolved + " no canal @" + root.target-login;
+                        primary:true; enabled:root.manual-actions && !root.busy; clicked => {root.confirm-unban();} }
+                }
+                Rectangle { vertical-stretch: 1; }
+            } }
+        }
+        if root.page == 4 : VerticalLayout {
+            spacing: 12px; vertical-stretch: 1;
+            HorizontalLayout { spacing: 8px;
+                Heading { text: "Banidos e timeouts"; font-size: 20px; }
+                Rectangle { horizontal-stretch: 1; }
+                if root.streamer-ready && root.target-own : Button { text:"Atualizar lista"; enabled:!root.busy; clicked => {root.ban-confirm = false; root.refresh-bans();} }
+                if !root.target-own : Button { text:root.streamer-ready ? "Escolher Meu canal" : "Conectar Twitch"; enabled:!root.busy; clicked => {root.page = root.streamer-ready ? 5 : 1;} }
+            }
+            HorizontalLayout { spacing: 12px; vertical-stretch: 1;
+                Card { min-width: 275px; preferred-width: 360px;
+                    VerticalLayout { padding: 14px; spacing: 9px;
+                        Heading { text: "Punições ativas"; font-size: 18px; }
+                        Note { text: root.banned.length == 0 && root.streamer-ready && root.bans-status == "Conecte sua conta Twitch para ver as punições." ? "Clique em Atualizar lista." : root.bans-status; }
+                        ScrollView { vertical-stretch: 1;
+                            VerticalLayout { spacing: 5px; padding-right: 8px;
+                                for entry in root.banned : Button {
+                                    height: 38px; enabled: !root.busy;
+                                    text: (entry.user-id == root.ban-pick.user-id ? "✓  @" : "@") + entry.name + "  ·  " + entry.kind;
+                                    clicked => { root.ban-confirm = false; root.ban-pick = entry; }
+                                }
+                                Rectangle { vertical-stretch: 1; }
+                            }
+                        }
+                    }
+                }
+                Card { horizontal-stretch: 1.4;
+                    VerticalLayout { padding: 16px; spacing: 9px;
+                        Heading { text: "Detalhes da punição"; font-size: 18px; }
+                        if root.ban-pick.user-id == "" : Note { text: "Selecione uma conta para ver o motivo."; }
+                        if root.ban-pick.user-id != "" : VerticalLayout { spacing: 7px;
+                            Label { text: "@" + root.ban-pick.name + "  ·  " + root.ban-pick.kind; overflow: elide; }
+                            Note { text: "Aplicada por: " + root.ban-pick.moderator; }
+                            Note { text: "Expiração: " + root.ban-pick.expiry; }
+                            Rule {}
+                            Label { text: "Motivo fornecido pela Twitch"; }
+                            TextEdit { text: root.ban-pick.reason; read-only: true; wrap: word-wrap; min-height: 80px; }
+                            if !root.manual-actions : Note { text: "Para remover punições, habilite ações manuais em Conexão Twitch."; }
+                            if !root.ban-confirm : Button { text: "Remover punição"; enabled:root.manual-actions && root.streamer-ready && !root.busy;
+                                clicked => {root.ban-confirm = true;} }
+                            if root.ban-confirm : HorizontalLayout { spacing: 8px;
+                                Button { text: "Remover @" + root.ban-pick.name + " de @" + root.target-login; primary: true; enabled:root.manual-actions && root.streamer-ready && !root.busy;
+                                    clicked => {root.remove-ban(root.ban-pick.user-id); root.ban-confirm = false;} }
+                                Button { text:"Cancelar"; clicked => {root.ban-confirm = false;} }
+                            }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                    }
+                }
+            }
+        }
+        if root.page == 3 : HorizontalLayout {spacing: 14px; vertical-stretch: 1;
+            Card { min-width: 320px; preferred-width: 385px;
+                VerticalLayout {padding: 16px; spacing: 12px;
+                    HorizontalLayout {height: 28px; spacing: 10px;
+                        Image {source: @image-url("icons/chat.svg"); width: 22px; image-fit: contain;}
+                        Heading {text:"Chat ao vivo";} Rectangle {horizontal-stretch: 1;}
+                        Badge {title:root.chat-state; active:root.chat-state == "Online";}
+                    }
+                    Rule {}
+                    if root.chat-lines.length == 0 : VerticalLayout { spacing: 12px;
+                        Rectangle {vertical-stretch: 1;}
+                        Image {source: @image-url("icons/chat.svg"); height: 40px; image-fit: contain; colorize:#608d84;}
+                        Text {text: root.chat-active ? "Aguardando mensagens" : "Chat desconectado"; color:#e3eaf4; font-weight:600; horizontal-alignment:center;}
+                        Note {text: root.chat-active ? "As mensagens aparecerão aqui." : "Conecte a conta do streamer e abra o chat na aba Conexão Twitch."; horizontal-alignment:center;}
+                        Rectangle {vertical-stretch: 1;}
+                    }
+                    if root.chat-lines.length > 0 : ScrollView {
+                        VerticalLayout {spacing: 8px; padding-right: 10px;
+                            for entry in root.chat-lines : Rectangle {
+                                background: #202a36; border-radius: 10px;
+                                VerticalLayout {padding: 10px; spacing: 4px;
+                                    Label {text:entry.name; color:#d6deec; overflow:elide;}
+                                    Note {text:entry.body; color:#f3f6fc;}
+                                }
+                            }
+                            Rectangle {vertical-stretch: 1;}
+                        }
+                    }
+                    Button {text:root.chat-active ? "Parar chat" : root.streamer-ready ? "Abrir chat" : "Conectar à Twitch";
+                        enabled: !root.action-pending && (root.chat-active || !root.busy);
+                        clicked => { if root.chat-active {root.stop-chat();} else if root.streamer-ready {root.start-chat();} else {root.page = 1;} }
+                    }
+                }
+            }
+            VerticalLayout {spacing: 12px; min-width: 490px; preferred-width: 560px; horizontal-stretch: 1.6;
+                Card {VerticalLayout {padding: 14px; spacing: 8px;
+                    HorizontalLayout {height: 28px; spacing: 10px;
+                        Image {source:@image-url("icons/shield.svg");width:22px;image-fit:contain;}
+                        Heading {text: root.manual-actions ? "Revisão humana" : "Modo observação";} Rectangle {horizontal-stretch: 1;}
+                        Badge {title:root.review-count + " pendentes"; active:root.review-ready;}
+                    }
+                    if root.review-ready : TextEdit {text:root.review-text; read-only:true; wrap:word-wrap; min-height:52px; vertical-stretch:1;}
+                    if !root.review-ready : Note {text:root.chat-active ? "Nenhuma mensagem na fila de revisão." : "Abra o chat para observar as sugestões."; vertical-stretch:1;}
+                    if root.review-ready : HorizontalLayout {spacing:8px;
+                        Button {text:"Ignorar";clicked => {root.dismiss-review();}}
+                        Button {text:"Excluir";enabled:root.manual-actions && root.streamer-ready && root.chat-active && !root.busy; clicked => {root.confirm-action = 1;}}
+                        Button {text:"Timeout 60 s";enabled:root.manual-actions && root.streamer-ready && root.chat-active && !root.busy;clicked => {root.confirm-action = 2;}}
+                    }
+                if root.confirm-action != 0 && root.manual-actions && root.review-ready : HorizontalLayout {spacing: 6px;
+                    Button {text: (root.confirm-action == 1 ? "Excluir em @" : "Timeout em @") + root.target-login;
+                        enabled: root.chat-active && !root.busy;
+                        clicked => {root.apply-review(root.confirm-action == 2); root.confirm-action = 0;} }
+                    Button {text:"Voltar"; clicked => {root.confirm-action = 0;} }
+                }
+                    if !root.review-ready : Button {text:"Configurar moderação"; clicked => {root.page = 1;}}
+                }}
+                HorizontalLayout {spacing:12px; vertical-stretch:1;
+                    Card {min-width: 197px; VerticalLayout {padding:14px;spacing:7px;
+                        Heading {text:"Conta Twitch";font-size:17px;}
+                        Note {text:"Streamer  ·  " + root.streamer-account; color:root.streamer-ready ? #76efad : #acbbd1;}
+                        Button {height:34px; text:"Gerenciar conta";clicked => {root.page = 1;}}
+                    }}
+                    Card {VerticalLayout {padding:14px;spacing:7px;
+                        Heading {text:"Atividade";font-size:17px;}
+                        Note {text:root.events;overflow:elide;vertical-stretch:1;vertical-alignment:top;min-height:0px;}
+                    }}
+                }
+            }
+        }
+        Rectangle {height:48px;background:#1b2638;border-radius:10px;
+            HorizontalLayout {padding-left:14px;padding-right:8px;spacing:12px;
+                Label {text:root.busy ? "EM ANDAMENTO" : "GUARDIAN";color:root.busy ? #ffc581 : #83efc8;}
+                Note {text:root.status;horizontal-stretch:1;color:#e0ebfa;overflow:elide;}
+                if root.busy && !root.action-pending : Button {text:"Cancelar";clicked => {root.cancel();}}
+            }
+        }
+    }
+}
+}

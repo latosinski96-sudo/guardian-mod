@@ -1,0 +1,12 @@
+/target/
+/dot-settings.json*
+/dot-mod-settings.json*
+/guardian-mod-settings.json*
+.env
+*.log
+/engine/*
+!/engine/LEIA-ME.txt
+/models/*
+!/models/LEIA-ME.txt
+
+/guardian-mod-web-settings.json*
