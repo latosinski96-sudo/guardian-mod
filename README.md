@@ -1,10 +1,42 @@
-# Guardian Mod 0.7.1 · Central de comandos
+# Guardian Mod — Twitch Chat Moderation Tool
 
 [![Made with Slint](docs/MadeWithSlint-logo-whitebg.png)](https://slint.dev/)
 
+**A free, independent Twitch chat moderation dashboard for Windows x64.** Built for streamers and channel moderators who prefer visual controls over typing chat commands.
+
+**Painel gratuito de moderação de chat da Twitch**, para streamers e moderadores que querem gerenciar a live usando botões, sem precisar decorar comandos.
+
+**Version / Versão:** 0.7.1 · Experimental preview / Prévia experimental
+
+## Features / Recursos
+
+| English | Português |
+| --- | --- |
+| Twitch chat viewer and connected chat participants | Chat ao vivo e lista de participantes conectados |
+| Manual ban, unban, timeout and message deletion | Banimento, desbanimento, timeout e exclusão manual de mensagens |
+| Chat moderation controls and AutoMod review | Controles de moderação e revisão do AutoMod |
+| Raid and shoutout controls | Comandos de raid e shoutout |
+| Streamer and moderator modes | Sessões de streamer e moderador |
+| Twitch OAuth with a public Client ID | Autenticação Twitch com Client ID público |
+| Demo mode with simulated data | Modo demonstração com dados fictícios |
+
+Availability depends on Twitch permissions, selected scopes and channel role. Guardian Mod is a manual moderation tool, not a Twitch bot. It is not affiliated with Twitch and does not automate punishments.
+
+## Getting started (English)
+
+1. [Download the source code](https://github.com/latosinski96-sudo/guardian-mod/archive/refs/heads/main.zip) or clone this repository.
+2. Install Rust (MSVC), Visual Studio C++ Build Tools with Windows SDK, and Microsoft Edge WebView2 Runtime.
+3. Run `TESTAR-WEB.bat` to try the dashboard. Choose your streamer or moderator session and use demo mode before connecting.
+4. [Register your own Public Twitch application](https://dev.twitch.tv/docs/authentication/register-app/) and use its Client ID. No Client Secret is needed.
+5. Connect your own Twitch account. Select your channel or a channel you moderate; manual actions require explicit confirmation.
+
+Build with `COMPILAR.bat` (output: `target\\release\\guardian-mod.exe`). Run `TESTES.bat` for local tests. This is experimental source code; live Twitch authentication and API actions have not been validated in this release package.
+
+## Sobre o Guardian Mod (PT-BR)
+
 Versão experimental para Windows x64. O painel usa HTML, CSS e JavaScript dentro da própria janela do app, via [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) e Wry. Os arquivos visuais estão incorporados no executável. Não sobe servidor local, não publica site e não abre o navegador para mostrar o painel. As ligações de estado da versão anterior continuam usando [Slint 1.12.1](https://github.com/slint-ui/slint/releases/tag/v1.12.1) internamente, sem mostrar a janela Slint no Windows.
 
-Painel independente de moderação para Twitch. Não é um produto oficial da Twitch. Use uma única conta Twitch para moderar seu próprio canal ou um canal que você já modera. Não usa conta de bot, IA, modelos, servidor local, LM Studio ou GPU. Só publica mensagens por ação manual confirmada, quando essa permissão foi autorizada. Não aplica punições automaticamente. O Dot Live AI é outro app e não foi alterado.
+Painel independente de moderação para Twitch. Não é um produto oficial da Twitch. Use uma única conta Twitch para moderar seu próprio canal ou um canal que você já modera. Não usa conta de bot, IA, modelos, servidor local, LM Studio ou GPU. Só publica mensagens por ação manual confirmada, quando essa permissão foi autorizada. Não aplica punições automaticamente.
 
 ## Primeira execução
 
